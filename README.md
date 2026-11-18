@@ -1,19 +1,30 @@
 # Metanorm <img src="man/figures/metanormSmall.png" width="150" height="174" align = right /> 
-Metanorm supports robust metabolomics data normalization across scales and experimental designs. The R package implements three (new) robust normalization methods (tGAM, rGAM and rLOESS), alongside formerly proposed ones (QC-RLSC, QC-RSC). tGAM is recommended due to its superior robustness, but rGAM and rLOESS are faster. We further recommend using both QC as well as biological samples for normalization, and to have metanorm check for discrepancies between QC and biological samples. The example usage below demonstrates this recommended approach.
+Metanorm supports robust metabolomics data normalization across scales and 
+experimental designs. The R package implements three (new) robust normalization 
+methods (tGAM, rGAM and rLOESS), alongside formerly proposed ones (QC-RLSC, 
+QC-RSC). tGAM is recommended due to its superior robustness, but rGAM and
+rLOESS are faster. We further recommend using both QC as well as biological 
+samples for normalization, and to have metanorm check for discrepancies between 
+QC and biological samples. The example usage below demonstrates this recommended
+approach.
 
 **Detailed methodology**
 
-A detailed description and a comparative evaluation of Metanorm's capabilities are available here:
+A detailed description and a comparative evaluation of Metanorm's capabilities 
+are available here:
 
-Vynck, M., Vangeenderhuysen, P., De Paepe, E., Nawrot, T., Plekhova, V., Vanhaecke, L. (2026). Robust metabolomics data normalization across scales and experimental designs. Analytical Chemistry.
+Vynck, M., Vangeenderhuysen, P., De Paepe, E., Nawrot, T., Plekhova, V.,
+Vanhaecke, L. (2026). Robust metabolomics data normalization across scales and 
+experimental designs. Analytical Chemistry.
 
-Published version (open access): https://doi.org/10.1021/acs.analchem.5c06841 
-
-Preprint bioRxiv: https://doi.org/10.1101/2025.09.30.679445 
+Open access publication: https://doi.org/10.1021/acs.analchem.5c06841 
 
 ## Troubleshooting
 
-The package has been extensively tested, though use cases differ and unforeseen circumstances may cause unexpected behaviour. If you run into issues, please raise a GitHub issue or contact me directly at matthijs *dot* vynck *at* ugent *dot* be.
+The package has been extensively tested, though use cases differ and unforeseen 
+circumstances may cause unexpected behaviour. If you run into issues, please 
+raise a GitHub issue or contact me directly at matthijs *dot* vynck *at* ugent 
+*dot* be.
 
 ## Installing the R package
 
@@ -45,9 +56,11 @@ load(system.file("extdata", "example.RData", package = "metanorm"))
 
 
 The example dataset contains three objects:
-- *rawdata*, a numerical matrix containing the unnormalized data (rows = compounds, columns = samples)
+- *rawdata*, a numerical matrix containing the unnormalized data (rows = 
+compounds, columns = samples)
 - *batch*, a vector containing for each sample run the batch to which it belongs
-- *metanorm.qc*, a vector containing for each sample run whether it is a QC or another type of sample (not a QC)
+- *metanorm.qc*, a vector containing for each sample run whether it is a QC or
+another type of sample (not a QC)
 
 ```r
 > rawdata[1, 1:20]
@@ -58,7 +71,7 @@ The example dataset contains three objects:
  [1] "QC"     "QC"     "sample" "sample" "sample" "sample" "sample" "sample" "sample" "sample" "sample" "sample" "QC"     "sample" "sample" "sample" "sample" "sample" "sample" "sample"
 ```
 
-Normalizing the data is achieved by calling the *metanorm* function.
+Normalizing the data is achieved by calling the `metanorm` function.
 ```r
 # normalize the first 5 compounds in the example dataset using the (default) tGAM method
 normdat <- metanorm(rawdata[1:5,],       # numerical data matrix to normalize
@@ -81,9 +94,13 @@ plotPCA(normdat[1:5,], type = batch)
 ![PC score plots before and after tGAM normalization](man/figures/PCprepost.png)
 
 
-Individual compound pre- vs. post-normalization intensity vs. order plots can be retrieved from the *plotdir* directory. These allow finegrained assessment of normalization performance. It is highly recommended to look at a decent number of these plots to judge normalization performance.
+Individual compound pre- vs. post-normalization intensity vs. order plots can be
+retrieved from the *plotdir* directory. These allow finegrained assessment of
+normalization performance. It is highly recommended to look at a decent number 
+of these plots to judge normalization performance.
 
-To see why this is important, you can now normalize with QC-RLSC, using, as prescribed, QC samples for normalization (*QConly* argument):
+To see why this is important, you can now normalize with QC-RLSC, using, as 
+prescribed, QC samples for normalization (*QConly* argument):
 
 ```r
 # normalize the first 5 compounds in the example dataset, this time using QC-RLSC
@@ -97,8 +114,41 @@ normdat2 <- metanorm(rawdata[1:5,],       # numerical data matrix to normalize
                                                                  #   diagnostics
 
 # make a PC score plot of the data before and after normalization, label by batch
-plotPCA(rawdata[1:5,], type = batch)
-plotPCA(normdat2, type = batch)
+metanorm::plotPCA(rawdata[1:5,], type = batch)
+metanorm::plotPCA(normdat2, type = batch)
 ```
 
-While no apparent batch effects remain in the PC score plot, you might want to check the pre- versus post-normalization plot number 4, for example! What does the signal drift look like in the biological (= non-QC) samples?
+While no apparent batch effects remain in the PC score plot, you might want to 
+check the pre- versus post-normalization plot number 4, for example! What does
+the signal drift look like in the biological (= non-QC) samples?
+
+## Using metanorm after xcms preprocessing
+
+Metanorm can be applied directly to feature intensities obtained after
+preprocessing with the xcms package. Guidance on preprocessing LC-MS data with 
+xcms is available on the
+[Bioconductor xcms page](https://bioconductor.org/packages/release/bioc/html/xcms.html),
+and from [Metabonaut](https://rformassspectrometry.github.io/Metabonaut/),
+amongst others.
+
+**Note:** whether intermediate steps such as a sample-wise normalization (e.g., 
+TIC normalization) are useful or required, depends on the experiment. This is
+not part of the current readme or *metanorm* package functionality.
+
+After preprocessing, the numerical feature table can be extracted from the xcms
+object with the `featureValues()` function. This returns a matrix with features
+in rows and samples in columns, as required by `metanorm`, and can consequently
+be used as input to `metanorm` directly:
+
+```r
+featureTable <- xcms::featureValues(xcmsResult, value = "into")
+
+normdat <- metanorm(featureTable,
+                    ...)
+```
+
+(Metadata such as injection order, sample type, analytical batch 
+and sample weights cannot always be inferred from the xcms-preprocessed object. 
+These values should consequently be supplied by the user. Please refer to the 
+documentation of earlier sections of this readme for use and interpretation of 
+additional `metanorm` arguments.)
