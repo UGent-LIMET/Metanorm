@@ -118,7 +118,13 @@ for detailed, compound-level evaluation of normalization performance. The
 plots are stored in the given directory. Default: NULL.}
 }
 \value{
-A matrix of normalized intensities.
+A numeric matrix of normalized intensities. For the robust Gaussian
+(\code{rGAM}) and scaled-t (\code{tGAM}) generalized additive models, two logical
+matrix attributes have features in rows and original batches in columns.
+\code{sampleOnlyFit} is true when a fitted model used only study samples.
+\code{insufficientObservations} is true when a fit was skipped for insufficient
+observations. When a batch is split at changepoints, a flag is true if
+it applies to any segment. Read the flags with \code{attr()}.
 }
 \description{
 Main metanorm function

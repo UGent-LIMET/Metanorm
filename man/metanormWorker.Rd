@@ -99,7 +99,9 @@ original publications, but slower). Default: GCV.}
 \item{i}{(numeric) Compound (row) index, used for plot file naming.}
 }
 \value{
-Normalized intensities for the compound.
+Normalized intensities for the compound. The robust Gaussian and
+scaled-t models attach named logical vectors \code{sampleOnlyFit} and
+\code{insufficientObservations} for the original batches.
 }
 \description{
 Perform normalization using a given compound's intensities.

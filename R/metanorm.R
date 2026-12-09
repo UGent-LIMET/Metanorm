@@ -2,8 +2,7 @@
 #'
 #' @param formula (formula) Model formula passed to `mgcv::gam`.
 #' @param data (data.frame) Complete observations used for fitting the model.
-#' @param weights (numeric) Optional observation weights. Required for the rGAM
-#'   model and optional for the tGAM model.
+#' @param weights (numeric) Optional observation weights.
 #' @param model (character) Generalized additive model to fit. Either 'tGAM', a
 #'   scaled-t model, or 'rGAM', a robust Gaussian model.
 #'
@@ -11,7 +10,7 @@
 #'
 #' @importFrom mgcv gam
 #' @importFrom mgcv scat
-fitGAM <- function(formula, data, weights = NULL,
+fitGam <- function(formula, data, weights = NULL,
                    model = c("tGAM", "rGAM")){
 
   model <- match.arg(model)
@@ -24,6 +23,9 @@ fitGAM <- function(formula, data, weights = NULL,
 
   if(!is.null(weights)){
     arguments$weights <- weights
+  } else {
+    # default weights needed for rGAM
+    weights <- rep(1, nrow(data))  
   }
 
   if(model == "tGAM"){
@@ -36,11 +38,11 @@ fitGAM <- function(formula, data, weights = NULL,
 
   if(model == "rGAM"){
     # calculate robust weights from the initial model residuals
-    est.weights <- calcWeights(fit$residuals)
-    arguments$weights <- est.weights*weights
+    estimatedWeights <- calcWeights(fit$residuals)
+    arguments$weights <- estimatedWeights*weights
 
     # weights may be mostly 0 for very messy data, causing the fit to
-    #   fail, use a try so that the initial fit is retained
+    #   fail, use a try, the initial fit is retained in case of fit failure
     try({
       fit <- do.call(mgcv::gam, arguments)
     }, silent = TRUE)
@@ -49,463 +51,166 @@ fitGAM <- function(formula, data, weights = NULL,
   return(fit)
 }
 
-#' Normalize intensities using the robust Gaussian generalized additive model
-#' (rGAM).
+#' Compare pooled and sample-type-specific drift fits.
 #'
-#' @param dat (data.frame) Prepared data containing all sample intensities and
-#'   metadata.
-#' @param datfit (data.frame) Complete observations used for fitting the
-#'   normalization model.
-#' @param batch (character) Vector of length the number of samples, indicating
-#'   for each sample to which batch it belongs.
-#' @param batchwise (logical) Whether to fit batchwise generalized additive
-#'   models (GAMs).
-#' @param QCcheck (logical) Whether to check for significantly different GAM
-#'   fits between quality control (QC) samples and other samples (TRUE) or not
-#'   (FALSE).
-#' @param QConly (logical) Whether only QC samples should be used for fitting
-#'   the normalization model (TRUE), or whether also other samples contribute
-#'   to the model fit (FALSE).
-#' @param QCcheckp (numeric) Cutoff p-value for determining significantly
-#'   different fits between QCs and samples separately, versus QCs and samples
-#'   combined.
-#' @param keepScale (logical) Whether the original intensity scale should be
-#'   retained, or whether rescaling can be performed. In the former case,
-#'   fitted values are first subtracted from observed values, and the median
-#'   observed value is re-added. In the latter case, normalization is achieved
-#'   by dividing by the fitted value, and values are centered around one.
-#' @param k (numeric) The maximum basis dimension used when fitting GAMs.
+#' @param pooledFit Fitted pooled generalized additive model, used directly
+#'   for the robust Gaussian comparison.
+#' @param pooledFormula Formula for the pooled model, used to refit the
+#'   scaled-t model without observation weights.
+#' @param separateFormula Formula for the model with separate drift trends
+#'   for quality-control and study samples.
+#' @param fitData Data frame of complete observations used by both models,
+#'   including the fitting weights for the robust Gaussian comparison.
+#' @param basis Numeric basis dimension passed to the separate scaled-t fit
+#'   in its own R process.
+#' @param model Character string specifying the scaled-t (`"tGAM"`) or robust
+#'   Gaussian (`"rGAM"`) generalized additive model.
 #'
-#' @returns A list containing normalized intensities (`normVal`) and fitted
-#'   values (`predVals`).
-#'
-#' @import stats
-rGAM <- function(dat, datfit, batch, batchwise, QCcheck, QConly,
-                QCcheckp, keepScale, k){
-
-  predVals <- numeric(length(dat$y))
-
-  if(length(unique(batch)) > 1){
-
-    # multiple batches, fit per batch
-    if(batchwise){
-      normVal <- numeric(length(dat$y))
-      for(batchid in 1:length(levels(dat$batch))){
-        # reset the not.enough.data flag
-        not.enough.data <- FALSE
-
-        # fit the model on fitting data only (depends on QCOnly, see above)
-        batchIds <- which(datfit$batch == levels(datfit$batch)[batchid])
-        batchDat <- datfit[batchIds, ]
-        # but predict on all batch data
-        allBatchIds <- which(dat$batch == levels(dat$batch)[batchid])
-        allBatchDat <- dat[allBatchIds, ]
-
-        # adjust k.batch to account for missing values
-        #   i.e., the number of basis functions can be lowered if
-        #   insufficient data is available for GAM fitting in the given batch
-        # remember: batchDat has no missing values, as only complete cases
-        #   are retained
-        # also, k.batch should be in proportion to the number of observations
-        #   heuristic, not more than 1/4 the number of observations, to
-        #   prevent overfitting
-        k.batch <- length(batchDat$y[batchDat$weight != 0]) - 3
-        if(k.batch > k) k.batch <- k
-        if(k.batch > nrow(batchDat)/4) k.batch <- round(nrow(batchDat)/4)
-
-        # 0-3 non-missing observations in batch: return NAs
-        if(k.batch < 1){
-          not.enough.data <- TRUE
-        } else {
-          # fit/refit
-          rGAM <- fitGAM(
-            formula = y ~ s(x, k = k.batch),
-            data = batchDat,
-            weights = batchDat$weights,
-            model = "rGAM"
-          )
-
-          if(QCcheck & !QConly){
-            rGAM2 <- fitGAM(
-              formula = y ~ isQC + s(x, k = k.batch, by = isQC),
-              data = batchDat,
-              weights = batchDat$weights,
-              model = "rGAM"
-            )
-            # if QCs differ significantly from samples, refit using samples
-            #   only
-            # if NA (fitting issue), also refit using samples only
-            QCp <- anova(rGAM, rGAM2, test = "Chisq")$`Pr(>Chi)`[2]
-            refit.samples <- is.na(QCp) || QCp < QCcheckp
-
-            if(refit.samples){
-              batchDat <- batchDat[batchDat$type != "QC",]
-
-              # take into account that insufficient data may remain, so that
-              #   again k needs to be lowered
-              new.k <- ifelse(
-                k.batch > (nrow(batchDat) - 3),
-                nrow(batchDat) - 3,
-                k.batch
-              )
-              if(new.k > nrow(batchDat)/4) new.k <- nrow(batchDat)/4
-
-              # 0-3 non-missing observations in batch: return NAs
-              if(new.k < 1){
-                not.enough.data <- TRUE
-              } else {
-                rGAM <- fitGAM(
-                  formula = y ~ s(x, k = new.k),
-                  data = batchDat,
-                  weights = batchDat$weights,
-                  model = "rGAM"
-                )
-              }
-            }
-          }
-        }
-        # if enough data, predict and normalize
-        if(!not.enough.data){
-          preds <- predict(rGAM, newdata = allBatchDat)
-          predVals[allBatchIds] <- preds
-
-          if(keepScale){
-            normVal[allBatchIds] <- allBatchDat$y  - preds
-          } else {
-           normVal[allBatchIds] <- allBatchDat$y / preds
-          }
-        # if not enough data, write NAs
-        } else {
-          predVals[allBatchIds] <- NA
-          normVal[allBatchIds] <- NA
-        }
-      }
-      if(keepScale){
-        normVal <- normVal + mean(dat$y, na.rm = TRUE)
-      }
-
-    # multiple batches, single fit
-    } else {
-      rGAM <- fitGAM(
-        formula = y ~ batch + s(x, k = k, by = batch),
-        data = datfit,
-        weights = datfit$weights,
-        model = "rGAM"
+#' @returns A numeric p-value from the chi-squared analysis of deviance, or
+#'   `NA` if the comparison cannot be calculated.
+#' @noRd
+qcComparisonPValue <- function(pooledFit, pooledFormula, separateFormula,
+                               fitData, basis, model) {
+  tryCatch({
+    if (model == "tGAM") {
+      # The comparison uses unweighted fits and isolates the separate model
+      # in another R process in case the scaled-t solver fails.
+      pooledFit <- fitGam(pooledFormula, fitData, model = model)
+      environment(separateFormula) <- baseenv()
+      separateFit <- callr::r(
+        function(formula, fitData, basis) {
+          environment(formula) <- environment()
+          mgcv::gam(formula, data = fitData, method = "REML",
+                    family = mgcv::scat())
+        },
+        args = list(formula = separateFormula, fitData = fitData, basis = basis)
       )
-      if(QCcheck & !QConly){
-        rGAM2 <- fitGAM(
-          formula = y ~ batch*isQC +
-            s(x, k = k, by = interaction(batch, isQC)),
-          data = datfit,
-          weights = datfit$weights,
-          model = "rGAM"
-        )
-        # if QCs differ significantly from samples, refit using samples only
-        # if NA (fitting issue), also refit using samples only
-        QCp <- anova(rGAM, rGAM2, test = "Chisq")$`Pr(>Chi)`[2]
-        refit.samples <- is.na(QCp) || QCp < QCcheckp
-
-        if(refit.samples){
-          datfit <- dat[dat$type != "QC",]
-          rGAM <- fitGAM(
-            formula = y ~ batch + s(x, k = k, by = batch),
-            data = datfit,
-            weights = datfit$weights,
-            model = "rGAM"
-          )
-        }
-      }
-      predVals <- predict(rGAM, newdata = dat)
-      if(keepScale){
-        normVal <- dat$y  - predVals + mean(dat$y, na.rm = TRUE)
-      } else {
-        normVal <- dat$y/predVals
-      }
-    }
-
-  # single batch
-  } else {
-    rGAM <- fitGAM(
-      formula = y ~ s(x, k = k),
-      data = datfit,
-      weights = datfit$weights,
-      model = "rGAM"
-    )
-    if(QCcheck & !QConly){
-      rGAM2 <- fitGAM(
-        formula = y ~ isQC + s(x, k = k, by = isQC),
-        data = datfit,
-        weights = datfit$weights,
-        model = "rGAM"
-      )
-      # if QCs differ significantly from samples, refit using samples only
-      # if NA (fitting issue), also refit using samples only
-      QCp <- anova(rGAM, rGAM2, test = "Chisq")$`Pr(>Chi)`[2]
-      refit.samples <- is.na(QCp) || QCp < QCcheckp
-
-      if(refit.samples){
-        datfit <- dat[dat$type != "QC",]
-        new.k <- ifelse(k > nrow(datfit), nrow(datfit) - 3, k)
-        if(new.k > nrow(datfit)/4) new.k <- nrow(datfit)/4
-
-        rGAM <- fitGAM(
-          formula = y ~ s(x, k = new.k),
-          data = datfit,
-          weights = datfit$weights,
-          model = "rGAM"
-        )
-      }
-    }
-    predVals <- predict(rGAM, newdata = dat)
-    if(keepScale){
-      normVal <- dat$y  - predVals + mean(dat$y, na.rm = TRUE)
     } else {
-      normVal <- dat$y/predVals
+      separateFit <- fitGam(separateFormula, fitData, fitData$weights, model)
     }
-  }
-
-  return(list(normVal = normVal, predVals = predVals))
+    comparison <- anova(pooledFit, separateFit, test = "Chisq")
+    as.numeric(comparison$`Pr(>Chi)`)[2L]
+  }, error = function(e) NA)
 }
 
-#' Normalize intensities using the scaled-t generalized additive model (tGAM).
+#' Count observations with nonzero fitting weights by batch.
 #'
-#' @param dat (data.frame) Prepared data containing all sample intensities and
-#'   metadata.
-#' @param datfit (data.frame) Complete observations used for fitting the
-#'   normalization model.
-#' @param batch (character) Vector of length the number of samples, indicating
-#'   for each sample to which batch it belongs.
-#' @param batchwise (logical) Whether to fit batchwise generalized additive
-#'   models (GAMs).
-#' @param QCcheck (logical) Whether to check for significantly different GAM
-#'   fits between quality control (QC) samples and other samples (TRUE) or not
-#'   (FALSE).
-#' @param QConly (logical) Whether only QC samples should be used for fitting
-#'   the normalization model (TRUE), or whether also other samples contribute
-#'   to the model fit (FALSE).
-#' @param QCcheckp (numeric) Cutoff p-value for determining significantly
-#'   different fits between QCs and samples separately, versus QCs and samples
-#'   combined.
-#' @param keepScale (logical) Whether the original intensity scale should be
-#'   retained, or whether rescaling can be performed. In the former case,
-#'   fitted values are first subtracted from observed values, and the median
-#'   observed value is re-added. In the latter case, normalization is achieved
-#'   by dividing by the fitted value, and values are centered around one.
-#' @param k (numeric) The maximum basis dimension used when fitting GAMs.
+#' @param fitData (data.frame) Fitting observations with `batch` and `weights` 
+#'   columns.
+#' @param batches (character) Vector of batch labels to count, in output order.
 #'
-#' @returns A list containing normalized intensities (`normVal`) and fitted
-#'   values (`predVals`).
+#' @returns An integer vector with one count per requested batch. Batches
+#'   with no nonzero-weight observations have a count of zero.
+#' @noRd
+fitCounts <- function(fitData, batches) {
+  tabulate(match(fitData$batch[fitData$weights != 0], batches), length(batches))
+}
+
+#' Normalize one feature using a generalized additive model.
 #'
-#' @importFrom methods is
-#' @importFrom callr r
-#' @import stats
-tGAM <- function(dat, datfit, batch, batchwise, QCcheck, QConly,
-                QCcheckp, keepScale, k){
+#' @description Fits injection-order drift and, when requested, compares
+#'   quality control (QC) and study-sample trends. A significant or unavailable
+#'   comparison triggers a 'study-sample only' refit where enough data are
+#'   available.
+#'
+#' @param dat (data.frame) All injections for the feature, including
+#'   intensities, injection order, batch, sample type and weights.
+#' @param fitData (data.frame) Complete observations eligible for model
+#'   fitting. It can contain only QC observations for a QC only fit.
+#' @param singleFit (logical) If `TRUE`, fit a single model across the eligible
+#'   batches. If `FALSE`, fit each batch separately.
+#' @param qcCheck (logical) Whether to compare the QC and study-sample trends.
+#' @param qcCutoff (numeric) p-value threshold below which the comparison
+#'   triggers a study-sample-only refit.
+#' @param keepScale (logical) If `TRUE`, subtract the fitted drift and add
+#'   back the mean observed intensity. If `FALSE`, divide by the fitted
+#'   intensity.
+#' @param k (numeric) Maximum basis dimension for the smooth terms. The
+#'   dimension can be reduced when fewer observations are available.
+#' @param model (character) String specifying the scaled-t (`"tGAM"`) or robust
+#'   Gaussian (`"rGAM"`) generalized additive model.
+#'
+#' @returns A list with numeric vectors `normVal` and `predVals` in injection
+#'   order and named logical vectors `sampleOnlyFit` and
+#'   `insufficientObservations` by batch. The first flag indicates a successful
+#'   'study-sample only' fit. The second indicates a fit skipped for 
+#'   insufficient observations.
+#' @noRd
+normalizeGam <- function(dat, fitData, singleFit, qcCheck, qcCutoff,
+                         keepScale, k, model) {
+  batchNames <- levels(dat$batch)
+  fitGroups <- if (singleFit) list(batchNames) else as.list(batchNames)
+  predVals <- rep(NA, nrow(dat))
+  sampleOnlyFit <- setNames(rep(FALSE, length(batchNames)), batchNames)
+  insufficientObservations <- setNames(rep(TRUE, length(batchNames)), 
+                                       batchNames)
 
-  predVals <- numeric(length(dat$y))
+  for (batches in fitGroups) {
+    counts <- fitCounts(fitData, batches)
+    batches <- batches[counts >= 4L]
+    if (!length(batches)) next
 
-  # multiple batches
-  if(length(unique(batch)) > 1){
+    groupData <- droplevels(fitData[fitData$batch %in% batches, ])
+    basis <- min(k, min(fitCounts(groupData, batches)) - 3L)
+    if (!singleFit) basis <- min(basis, round(nrow(groupData) / 4))
+    if (basis < 1) next
 
-    # fit per batch
-    if(batchwise){
-      normVal <- numeric(length(dat$y))
-      for(batchid in 1:length(levels(dat$batch))){
-        # reset not.enough.data flag
-        not.enough.data <- FALSE
-
-        # fit the model on fitting data only (depends on QCOnly, see above)
-        batchIds <- which(datfit$batch == levels(datfit$batch)[batchid])
-        batchDat <- datfit[batchIds, ]
-        # but predict on all batch data
-        allBatchIds <- which(dat$batch == levels(dat$batch)[batchid])
-        allBatchDat <- dat[allBatchIds, ]
-
-        # adjust k.batch to account for missing values
-        #   i.e., the number of basis functions can be lowered if
-        #   insufficient data is available for GAM fitting in the given batch
-        # remember: batchDat has no missing values, as only complete cases
-        #   are retained
-        # also, k.batch should be in proportion to the number of observations
-        #   heuristic, not more than 1/4 the number of observations, to
-        #   prevent overfitting
-        k.batch <- length(batchDat$y[batchDat$weight != 0]) - 3
-        if(k.batch > k) k.batch <- k
-        if(k.batch > nrow(batchDat)/4) k.batch <- round(nrow(batchDat)/4)
-
-        # 0-3 non-missing observations in batch: return NAs
-        if(k.batch < 1){
-          not.enough.data <- TRUE
-        } else {
-          # fit/refit
-          tGAM <- fitGAM(
-            formula = y ~ s(x, k = k.batch),
-            data = batchDat,
-            weights = batchDat$weights,
-            model = "tGAM"
-          )
-          if(QCcheck & !QConly){
-            # complex model rarely crashes R when few QCs/samples in a batch
-            #  circumvent this by calling an external R process within a try
-            #  if fails, fit to samples only to salvage
-            tGAMw <- fitGAM(
-              formula = y ~ s(x, k = k.batch),
-              data = batchDat,
-              model = "tGAM"
-            )
-            tGAM2 <- NULL
-            tGAM2 <- tryCatch({
-              callr::r(function(batchDat, k.batch) {
-                tryCatch({
-                  mgcv::gam(y ~ isQC + s(x, k = k.batch, by = isQC),
-                            data = batchDat,
-                            method = "REML",
-                            family = mgcv::scat())
-                }, error = function(e) NULL)
-              }, args = list(batchDat = batchDat, k.batch = k.batch))
-            }, error = function(e) NULL)
-            if(is(tGAM2)[1] == "gam"){
-              QCp <- anova(tGAMw, tGAM2, test = "Chisq")$`Pr(>Chi)`[2]
-            }
-
-            refit.samples <- is.na(QCp) || QCp < QCcheckp
-
-            if(refit.samples){
-              batchDat <- batchDat[batchDat$type != "QC",]
-
-              # take into account that insufficient data may remain, so that
-              #   again k needs to be lowered
-              new.k <- ifelse(
-                k.batch > (nrow(batchDat) - 3),
-                nrow(batchDat) - 3,
-                k.batch
-              )
-              if(new.k > nrow(batchDat)/4) new.k <- nrow(batchDat)/4
-
-              # 0-3 non-missing observations in batch: return NAs
-              if(new.k < 1){
-                not.enough.data <- TRUE
-              } else {
-                tGAM <- fitGAM(
-                  formula = y ~ s(x, k = new.k),
-                  data = batchDat,
-                  weights = batchDat$weights,
-                  model = "tGAM"
-                )
-              }
-            }
-          }
-        }
-        # if enough data
-        if(!not.enough.data){
-          preds <- predict(tGAM, newdata = allBatchDat)
-          predVals[allBatchIds] <- preds
-
-          if(keepScale){
-            normVal[allBatchIds] <- allBatchDat$y  - preds
-          } else {
-            normVal[allBatchIds] <- allBatchDat$y / preds
-          }
-        # if not enough data
-        } else {
-          normVal[allBatchIds] <- NA
-          predVals[allBatchIds] <- NA
-        }
-      }
-      if(keepScale){
-        normVal <- normVal + mean(dat$y, na.rm = TRUE)
-      }
-
-    # cross-batch normalisation (one fit)
+    if (length(batches) > 1L) {
+      pooledFormula <- y ~ batch + s(x, k = basis, by = batch)
+      separateFormula <- y ~ batch * isQC +
+        s(x, k = basis, by = interaction(batch, isQC))
     } else {
-      tGAM <- fitGAM(
-        formula = y ~ batch + s(x, k = k, by = batch),
-        data = datfit,
-        weights = datfit$weights,
-        model = "tGAM"
-      )
-      if(QCcheck & !QConly){
-        tGAMw <- fitGAM(
-          formula = y ~ batch + s(x, k = k, by = batch),
-          data = datfit,
-          model = "tGAM"
-        )
-        tGAM2 <- fitGAM(
-          formula = y ~ batch*isQC +
-            s(x, k = k, by = interaction(batch, isQC)),
-          data = datfit,
-          weights = datfit$weights,
-          model = "tGAM"
-        )
-        # if QCs differ significantly from samples, refit using samples only
-        # if NA (fitting issue), also refit using samples only
-        QCp <- anova(tGAMw, tGAM2, test = "Chisq")$`Pr(>Chi)`[2]
-        refit.samples <- is.na(QCp) || QCp < QCcheckp
-
-        if(refit.samples){
-          datfit <- dat[dat$type != "QC",]
-          tGAM <- fitGAM(
-            formula = y ~ batch + s(x, k = k, by = batch),
-            data = datfit,
-            weights = datfit$weights,
-            model = "tGAM"
-          )
-        }
-      }
-      predVals <- predict(tGAM, newdata = dat)
-      if(keepScale){
-        normVal <- dat$y  - predVals + mean(dat$y, na.rm = TRUE)
-      } else {
-        normVal <- dat$y / predVals
-      }
+      pooledFormula <- y ~ s(x, k = basis)
+      separateFormula <- y ~ isQC + s(x, k = basis, by = isQC)
     }
 
-  # single batch
-  } else {
-    tGAM <- fitGAM(
-      formula = y ~ s(x, k = k),
-      data = datfit,
-      weights = datfit$weights,
-      model = "tGAM"
-    )
-    if(QCcheck & !QConly){
-      tGAMw <- fitGAM(
-        formula = y ~ s(x, k = k),
-        data = datfit,
-        model = "tGAM"
-      )
-      tGAM2 <- fitGAM(
-        formula = y ~ isQC + s(x, k = k, by = isQC),
-        data = datfit,
-        model = "tGAM"
-      )
-      # if QCs differ significantly from samples, refit using samples only
-      # if NA (fitting issue), also refit using samples only
-      QCp <- anova(tGAMw, tGAM2, test = "Chisq")$`Pr(>Chi)`[2]
-      refit.samples <- is.na(QCp) || QCp < QCcheckp
-
-      if(refit.samples){
-        datfit <- dat[dat$type != "QC",]
-        new.k <- ifelse(k > nrow(datfit), nrow(datfit) - 3, k)
-        if(new.k > nrow(datfit)/4) new.k <- nrow(datfit)/4
-
-        tGAM <- fitGAM(
-          formula = y ~ s(x, k = new.k),
-          data = datfit,
-          weights = datfit$weights,
-          model = "tGAM"
-        )
-      }
-    }
-    predVals <- predict(tGAM, newdata = dat)
-    if(keepScale){
-      normVal <- dat$y  - predVals + mean(dat$y, na.rm = TRUE)
+    if (qcCheck) {
+      qcRows <- groupData$isQC == "TRUE"
+      canCompare <- all(fitCounts(groupData[qcRows, ], batches) >= 4L) &&
+        all(fitCounts(groupData[!qcRows, ], batches) >= 4L)
     } else {
-      normVal <- dat$y / predVals
+      canCompare <- FALSE
     }
+
+    if (!qcCheck || canCompare) {
+      fit <- fitGam(pooledFormula, groupData, groupData$weights, model)
+    }
+    qcPvalue <- NA
+    if (canCompare) {
+      qcPvalue <- qcComparisonPValue(fit, pooledFormula, separateFormula,
+                               groupData, basis, model)
+    }
+
+    if (qcCheck && (is.na(qcPvalue) || qcPvalue < qcCutoff)) {
+      # Use study samples when the comparison is unavailable or significant.
+      groupData <- groupData[groupData$type != "QC", ]
+      counts <- fitCounts(groupData, batches)
+      batches <- batches[counts >= 4L]
+      if (!length(batches)) next
+
+      groupData <- droplevels(groupData[groupData$batch %in% batches, ])
+      basis <- min(basis, min(fitCounts(groupData, batches)) - 3L)
+      if (length(batches) == 1L) {
+        basis <- min(basis, nrow(groupData) / 4)
+        pooledFormula <- y ~ s(x, k = basis)
+      }
+      fit <- fitGam(pooledFormula, groupData, groupData$weights, model)
+    }
+
+    predictRows <- dat$batch %in% batches
+    predVals[predictRows] <- predict(fit, newdata = droplevels(dat[predictRows, ]))
+    sampleOnlyFit[batches] <- !any(groupData$type == "QC" & groupData$weights != 0)
+    insufficientObservations[batches] <- FALSE
   }
 
-  return(list(normVal = normVal, predVals = predVals))
+  normVal <- if (keepScale) {
+    dat$y - predVals + mean(dat$y, na.rm = TRUE)
+  } else {
+    dat$y / predVals
+  }
+  list(normVal = normVal, predVals = predVals,
+       sampleOnlyFit = sampleOnlyFit,
+       insufficientObservations = insufficientObservations)
 }
 
 #' Normalize intensities using robust locally estimated scatterplot smoothing
@@ -815,7 +520,9 @@ QCRSC <- function(dat, datfit, cv, keepScale){
 #' @importFrom grDevices dev.off
 #' @export
 #'
-#' @returns Normalized intensities for the compound.
+#' @returns Normalized intensities for the compound. The robust Gaussian and
+#'   scaled-t additive models attach named logicals `sampleOnlyFit` and
+#'   `insufficientObservations`.
 metanormWorker <- function(raw, order, keepScale, QConly, QCcheck, QCcheckp,
                            changepoints, type, batch, batchwise, weights, model,
                            k, cv, plotdir, plottype, i){
@@ -895,46 +602,39 @@ metanormWorker <- function(raw, order, keepScale, QConly, QCcheck, QCcheckp,
   # Start of normalization section, different methods:
   # rGAM, tGAM, rLOESS, QC-RLSC, QC-RSC
   ######################################################
-  if(model == "rGAM"){
-    norm.result <- rGAM(
-      dat = dat,
-      datfit = datfit,
-      batch = batch,
-      batchwise = batchwise,
-      QCcheck = QCcheck,
-      QConly = QConly,
-      QCcheckp = QCcheckp,
+  if (model %in% c("rGAM", "tGAM")) {
+    modelData <- dat
+    if (length(unique(batch)) == 1L) {
+      modelData$batch <- factor(batch)
+      datfit$batch <- factor(rep(batch[1L], nrow(datfit)),
+                             levels = levels(modelData$batch))
+    }
+    normResult <- normalizeGam(
+      dat = modelData,
+      fitData = datfit,
+      singleFit = !batchwise || length(unique(batch)) == 1L,
+      qcCheck = QCcheck && !QConly,
+      qcCutoff = QCcheckp,
       keepScale = keepScale,
-      k = k
-    )
-  } else if(model == "tGAM"){
-    norm.result <- tGAM(
-      dat = dat,
-      datfit = datfit,
-      batch = batch,
-      batchwise = batchwise,
-      QCcheck = QCcheck,
-      QConly = QConly,
-      QCcheckp = QCcheckp,
-      keepScale = keepScale,
-      k = k
+      k = k,
+      model = model
     )
   } else if(model == "rLOESS"){
-    norm.result <- rLOESS(
+    normResult <- rLOESS(
       dat = dat,
       datfit = datfit,
       cv = cv,
       keepScale = keepScale
     )
   } else if(model == "QC-RLSC"){
-    norm.result <- QCRLSC(
+    normResult <- QCRLSC(
       dat = dat,
       datfit = datfit,
       cv = cv,
       keepScale = keepScale
     )
   } else if(model == "QC-RSC"){
-    norm.result <- QCRSC(
+    normResult <- QCRSC(
       dat = dat,
       datfit = datfit,
       cv = cv,
@@ -944,8 +644,8 @@ metanormWorker <- function(raw, order, keepScale, QConly, QCcheck, QCcheckp,
     stop(paste0("unsupported method (", model, ")"))
   }
 
-  normVal <- norm.result$normVal
-  predVals <- norm.result$predVals
+  normVal <- normResult$normVal
+  predVals <- normResult$predVals
 
   # if requested, generate plots
   if(!is.null(plotdir)){
@@ -1040,6 +740,16 @@ metanormWorker <- function(raw, order, keepScale, QConly, QCcheck, QCcheckp,
 
   }
 
+  if (model %in% c("rGAM", "tGAM")) {
+    # Report by the original batch names even when a feature has changepoints
+    originalBatches <- unique(as.character(batch))
+    for (diagnostic in c("sampleOnlyFit", "insufficientObservations")) {
+      segmentFlags <- normResult[[diagnostic]][as.character(modelData$batch)]
+      attr(normVal, diagnostic) <- vapply(originalBatches, function(batchName) {
+        any(segmentFlags[batch == batchName])
+      }, logical(1))
+    }
+  }
   return(normVal)
 }
 
@@ -1117,7 +827,12 @@ metanormWorker <- function(raw, order, keepScale, QConly, QCcheck, QCcheckp,
 #' @param plottype (character) File type for writing plots, either "pdf" or
 #'   "png", Default: pdf.
 #'
-#' @returns A matrix of normalized intensities.
+#' @returns A numeric matrix of normalized intensities. For the robust Gaussian
+#'   (`rGAM`) and scaled-t (`tGAM`) generalized additive models, two logical
+#'   matrix attributes are returned: `sampleOnlyFit` is true when a fitted model
+#'   used only study samples. `insufficientObservations` is true when a fit was
+#'   skipped for insufficient observations. When a batch is split at 
+#'   changepoints, a flag is true if it applies to any segment.
 #' @export
 #'
 #' @importFrom pbapply pboptions
@@ -1146,8 +861,8 @@ metanorm <- function(mat, order = NULL, keepScale = TRUE,
     stop("All columns in 'mat' should be numeric")
   }
 
-  row.names.mat <- rownames(mat)
-  col.names.mat <- colnames(mat)
+  rowNamesMat <- rownames(mat)
+  colNamesMat <- colnames(mat)
   mat <- as.matrix(mat)
 
   model <- match.arg(model)
@@ -1402,24 +1117,38 @@ metanorm <- function(mat, order = NULL, keepScale = TRUE,
     )
   }
   stopCluster(cl)
-  result <- do.call(rbind, result)
+  featureResults <- result
+  result <- do.call(rbind, featureResults)
 
-  rows.with.new.NAs <- which(
+  if (model %in% c("rGAM", "tGAM")) {
+    batchNames <- unique(as.character(batch))
+    for (diagnostic in c("sampleOnlyFit", "insufficientObservations")) {
+      flags <- vapply(featureResults, function(feature) {
+        attr(feature, diagnostic, exact = TRUE)[batchNames]
+      }, logical(length(batchNames)))
+      attr(result, diagnostic) <- matrix(
+        flags, nrow = nrow(mat), ncol = length(batchNames), byrow = TRUE,
+        dimnames = list(rowNamesMat, batchNames)
+      )
+    }
+  }
+
+  rowsWithNewNAs <- which(
     rowSums(is.na(result)) > rowSums(is.na(mat))
   )
 
-  if(length(rows.with.new.NAs) > 0){
+  if(length(rowsWithNewNAs) > 0){
     message(
       paste0(
         "NAs introduced for rows ",
-        paste(rows.with.new.NAs, collapse = ", "),
+        paste(rowsWithNewNAs, collapse = ", "),
         ": the general cause is too many NAs to allow meaningful batch and ",
         "drift effect correction"
       )
     )
   }
 
-  rownames(result) <- row.names.mat
-  colnames(result) <- col.names.mat
+  rownames(result) <- rowNamesMat
+  colnames(result) <- colNamesMat
   return(result)
 }

@@ -1,4 +1,15 @@
-# metanorm 0.11.0 (18-Nov-2026)
+# Metanorm 0.11.1 (09-DEC-2026)
+
+- Improved handling for unavailable QC-sample comparisons in rGAM/tGAM models.
+- Added feature-batch `sampleOnlyFit` attributes for rGAM/tGAM output, allowing 
+  inspection of when a sample-only or joint QC/sample model was used (when 
+  parameter `QCcheck = TRUE`).
+- Added feature-batch `insufficientObservations`attributes for rGAM/tGAM output,
+  allowing inspection of when too many NA values occured in a batch for a given
+  feature to support normalization. Considering pre-filtering remains 
+  recommended.
+
+# Metanorm 0.11.0 (18-Nov-2026)
 
 - `metanorm()` accepts numeric matrices and data frames, checks for and rejects
   non-numeric input.
@@ -18,7 +29,7 @@
   differed from samples (i.e., QCcheck = TRUE), prediction still occured using a
   fitted tGAM QC and sample model.
 
-# metanorm 0.10.2 (08-Jul-2026)
+# Metanorm 0.10.2 (08-Jul-2026)
 
 - Fixed batchwise missing data handling that could introduce excessive missing 
   values during batchwise normalization.
@@ -26,25 +37,25 @@
   (integers).
 - Reuse plotting symbols when plotting more than 25 batches.
 
-# metanorm 0.10.1 (08-Jul-2026)
+# Metanorm 0.10.1 (08-Jul-2026)
 
 - Fixed batchwise rGAM and tGAM normalization for features containing many 
   missing values.
 
-# metanorm 0.10.0 (10-Jun-2026)
+# Metanorm 0.10.0 (10-Jun-2026)
 
 - Add automatic feature- and batch-level adjustment of GAM basis dimensions 
   depending on the available number of observations for a given feature.
 - Limit batch basis dimensions relative to the number of observations to
   possibly reduce overfitting.
 
-# metanorm 0.9.1 (01-Apr-2026)
+# Metanorm 0.9.1 (01-Apr-2026)
 
 - Improved parallel execution by using load balanced parallel list application.
 - Fixed a plotting argument typo that appeared only when displaying a progress 
   bar.
 
-# metanorm 0.9.0 (25-Sep-2025)
+# Metanorm 0.9.0 (25-Sep-2025)
 
 - Initial public package release.
 - Added parallel feature-wise normalization, diagnostic plots and example data.
