@@ -10,12 +10,12 @@ approach.
 
 **Detailed methodology**
 
-A detailed description and a comparative evaluation of Metanorm's capabilities 
+A detailed description and a comparative evaluation of Metanorm's performance 
 are available here:
 
 Vynck, M., Vangeenderhuysen, P., De Paepe, E., Nawrot, T., Plekhova, V.,
 Vanhaecke, L. (2026). Robust metabolomics data normalization across scales and 
-experimental designs. Analytical Chemistry.
+experimental designs. Analytical Chemistry, 98(24), 17627–17637.
 
 Open access publication: https://doi.org/10.1021/acs.analchem.5c06841 
 
@@ -122,6 +122,34 @@ While no apparent batch effects remain in the PC score plot, you might want to
 check the pre- versus post-normalization plot number 4, for example! What does
 the signal drift look like in the biological (= non-QC) samples?
 
+## Samplewise scaling normalization
+
+As of version 0.11.2, Metanorm also supports samplewise scaling normalization 
+prior to drift and batch effect correction.
+
+Set `scale = "tic"` for total ion current (TIC) scaling, `scale = "median"`
+for median intensity scaling, or `scale = "pqn"` for probabilistic quotient
+normalization (PQN). PQN comes in different flavours, here the reference is
+constructed as the featurewise median across QC samples.
+
+When scaling is requested, Metanorm assumes the input was transformed with 
+`log1p()`. Set `inputScale = "log"` if an ln transform was done, or 
+`inputScale = "linear"` for untransformed intensities. Metanorm performs 
+samplewise scaling on the linear scale and restores the input transformation 
+before fitting for drift and batch effect correction.
+
+
+```r
+scaledAreas <- metanorm(rawdata, model = NULL, scale = "tic",
+                        inputScale = "log1p") # optional, default
+correctedAreas <- metanorm(rawdata, model = "rGAM", scale = "pqn",
+                           type = sampleType, batch = batch)
+```
+
+With `model = NULL`, Metanorm returns the scaled intensities on the specified
+input scale and warns that signal and batch effect fitting and correction
+were skipped.
+
 ## Using metanorm after xcms preprocessing
 
 Metanorm can be applied directly to feature intensities obtained after
@@ -130,10 +158,6 @@ xcms is available on the
 [Bioconductor xcms page](https://bioconductor.org/packages/release/bioc/html/xcms.html),
 and from [Metabonaut](https://rformassspectrometry.github.io/Metabonaut/),
 amongst others.
-
-**Note:** whether intermediate steps such as a sample-wise normalization (e.g., 
-TIC normalization) are useful or required, depends on the experiment. This is
-not part of the current readme or *metanorm* package functionality.
 
 After preprocessing, the numerical feature table can be extracted from the xcms
 object with the `featureValues()` function. This returns a matrix with features

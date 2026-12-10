@@ -1,3 +1,17 @@
+# Metanorm 0.11.2 (10-DEC-2026)
+
+- Added optional samplewise scaling before model fitting in `metanorm()`.
+  Set `scale` to `"tic"` for total ion current (TIC), `"median"` for median, or
+  `"pqn"` for probabilistic quotient normalization (PQN). Default `scale = NULL` 
+  skips scaling.
+- `scaleTic()`, `scaleMedian()`, and `scalePqn()` can also be called directly.
+- Setting `model = NULL` performs scaling alone. As this is not Metanorm's core
+  functionality, it then warns that drift and batch effect fitting and 
+  correction were skipped.
+- PQN comes in several flavors, but here uses the featurewise median of 
+  TIC-scaled quality control (QC) samples as its reference.
+- Constant features now bypass model fitting, including missing values.
+
 # Metanorm 0.11.1 (09-DEC-2026)
 
 - Improved handling for unavailable QC-sample comparisons in rGAM/tGAM models.

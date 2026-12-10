@@ -89,7 +89,7 @@ qcComparisonPValue <- function(pooledFit, pooledFormula, separateFormula,
       separateFit <- fitGam(separateFormula, fitData, fitData$weights, model)
     }
     comparison <- anova(pooledFit, separateFit, test = "Chisq")
-    as.numeric(comparison$`Pr(>Chi)`)[2L]
+    as.numeric(comparison$`Pr(>Chi)`)[2]
   }, error = function(e) NA)
 }
 
@@ -147,15 +147,15 @@ normalizeGam <- function(dat, fitData, singleFit, qcCheck, qcCutoff,
 
   for (batches in fitGroups) {
     counts <- fitCounts(fitData, batches)
-    batches <- batches[counts >= 4L]
+    batches <- batches[counts >= 4]
     if (!length(batches)) next
 
     groupData <- droplevels(fitData[fitData$batch %in% batches, ])
-    basis <- min(k, min(fitCounts(groupData, batches)) - 3L)
+    basis <- min(k, min(fitCounts(groupData, batches)) - 3)
     if (!singleFit) basis <- min(basis, round(nrow(groupData) / 4))
     if (basis < 1) next
 
-    if (length(batches) > 1L) {
+    if (length(batches) > 1) {
       pooledFormula <- y ~ batch + s(x, k = basis, by = batch)
       separateFormula <- y ~ batch * isQC +
         s(x, k = basis, by = interaction(batch, isQC))
@@ -166,8 +166,8 @@ normalizeGam <- function(dat, fitData, singleFit, qcCheck, qcCutoff,
 
     if (qcCheck) {
       qcRows <- groupData$isQC == "TRUE"
-      canCompare <- all(fitCounts(groupData[qcRows, ], batches) >= 4L) &&
-        all(fitCounts(groupData[!qcRows, ], batches) >= 4L)
+      canCompare <- all(fitCounts(groupData[qcRows, ], batches) >= 4) &&
+        all(fitCounts(groupData[!qcRows, ], batches) >= 4)
     } else {
       canCompare <- FALSE
     }
@@ -185,12 +185,12 @@ normalizeGam <- function(dat, fitData, singleFit, qcCheck, qcCutoff,
       # Use study samples when the comparison is unavailable or significant.
       groupData <- groupData[groupData$type != "QC", ]
       counts <- fitCounts(groupData, batches)
-      batches <- batches[counts >= 4L]
+      batches <- batches[counts >= 4]
       if (!length(batches)) next
 
       groupData <- droplevels(groupData[groupData$batch %in% batches, ])
-      basis <- min(basis, min(fitCounts(groupData, batches)) - 3L)
-      if (length(batches) == 1L) {
+      basis <- min(basis, min(fitCounts(groupData, batches)) - 3)
+      if (length(batches) == 1) {
         basis <- min(basis, nrow(groupData) / 4)
         pooledFormula <- y ~ s(x, k = basis)
       }
@@ -454,10 +454,10 @@ QCRSC <- function(dat, datfit, cv, keepScale){
 #'
 #' @param raw (numeric) Vector of length the number of samples, containing the
 #'   compounds' intensities.
-#' @param order (numeric) Injection order of the samples. May be NULL if the
+#' @param order (numeric) Injection order of the samples. May be `NULL` if the
 #'   column order is chronological and no samples are omitted. If not
 #'   chronological, the argument's length should equal the number of samples.
-#'   Default NULL.
+#'   Default `NULL`.
 #' @param keepScale (logical) Whether the original intensity scale should be
 #'   retained, or whether rescaling can be performed. In the former case, fitted
 #'   values are first subtracted from observed values, and the median observed
@@ -478,10 +478,10 @@ QCRSC <- function(dat, datfit, cv, keepScale){
 #' @param changepoints (logical) Whether to check for significant changepoints
 #'   within batches (TRUE) or not (FALSE). Only for tGAM/rGAM. Default FALSE.
 #' @param type (character) Whether the sample is a QC (value 'QC') or not (any
-#'  other value). May be NULL, if QCOnly is set to FALSE. Default NULL.
+#'  other value). May be `NULL`, if QCOnly is set to FALSE. Default `NULL`.
 #' @param batch (character) Vector of length the number of samples, indicating
-#'   for each sample to which batch it belongs. May be NULL, in which case
-#'   samples are presumed to belong to a single batch. Default NULL.
+#'   for each sample to which batch it belongs. May be `NULL`, in which case
+#'   samples are presumed to belong to a single batch. Default `NULL`.
 #' @param batchwise (logical) Whether to fit batchwise GAMs. Batchwise fitting
 #'   may result in significant speed gains for complex experiments with many
 #'   batches, especially when QCcheck is set to TRUE. Note that this changes the
@@ -489,10 +489,10 @@ QCRSC <- function(dat, datfit, cv, keepScale){
 #'   (FALSE). Default TRUE.
 #' @param weights (numeric) Vector of length the number of samples, indicating
 #'   what weight should be attributed to each sample when fitting the
-#'   normalization model. Can be NULL, in which case all samples will be
+#'   normalization model. Can be `NULL`, in which case all samples will be
 #'   assigned equal weight. Note: when fitting only to QC samples, the QCOnly
 #'   approach will be faster. Weights are only used for the rGAM and tGAM
-#'   models, and ignored otherwise. Default NULL.
+#'   models, and ignored otherwise. Default `NULL`.
 #' @param model (character) One of 'rGAM', a robustified Gaussian GAM; 'tGAM',
 #'   a scaled-t GAM; 'QC-RLSC', as in Dunn et al. (2011); 'QC-RSC', as in
 #'   Kirwan et al. (2013); or 'rLOESS', a robustified version of QC-RLSC.
@@ -504,7 +504,7 @@ QCRSC <- function(dat, datfit, cv, keepScale){
 #' @param cv (character) Type of cross-validation to use for QC-RLSC, QC-RSC and
 #'   rLOESS approaches. Either 'GCV' (faster) or 'LOOCV' (as suggested in the
 #'   original publications, but slower). Default: GCV.
-#' @param plotdir (character) File location of plots (or NULL for no plots).
+#' @param plotdir (character) File location of plots (or `NULL` for no plots).
 #' @param plottype (character) File type for writing plots, either "pdf" or
 #'   "png", Default: pdf.
 #' @param i (numeric) Compound (row) index, used for plot file naming.
@@ -521,11 +521,17 @@ QCRSC <- function(dat, datfit, cv, keepScale){
 #' @export
 #'
 #' @returns Normalized intensities for the compound. The robust Gaussian and
-#'   scaled-t additive models attach named logicals `sampleOnlyFit` and
-#'   `insufficientObservations`.
+#'   scaled-t generalized additive models attach named logicals `sampleOnlyFit` 
+#'   and `insufficientObservations`, both `FALSE` for a constant feature.
 metanormWorker <- function(raw, order, keepScale, QConly, QCcheck, QCcheckp,
                            changepoints, type, batch, batchwise, weights, model,
                            k, cv, plotdir, plottype, i){
+
+  # skip constant features and avoid passing empty data to the smoothers
+  observed <- raw[!is.na(raw)]
+  isConstant <- length(observed) > 1 && is.finite(observed[1]) &&
+    all(observed == observed[1])
+  skipFit <- isConstant || length(observed) == 0
 
   ##########################
   # Some data preprocessing
@@ -540,7 +546,7 @@ metanormWorker <- function(raw, order, keepScale, QConly, QCcheck, QCcheckp,
   dat$isQC <- as.factor(dat$isQC)
 
   # check for changepoints, if needed, create sub-batches
-  if(model %in% c("tGAM", "rGAM") & changepoints){
+  if (!skipFit && model %in% c("tGAM", "rGAM") && changepoints) {
     for(batchId in 1:length(unique(dat$batch))) {
       batchName <- unique(dat$batch)[batchId]
       batchLoc <- which(dat$batch == batchName)
@@ -590,9 +596,8 @@ metanormWorker <- function(raw, order, keepScale, QConly, QCcheck, QCcheckp,
   datfit <- datfit[complete.cases(datfit),]
 
   # heuristic check for (too) many NAs, if needed, adjust k
-  if(((length(datfit$y) - 3) < k) &
-     model %in% c("tGAM", "rGAM")
-     ){
+  if (!skipFit && length(datfit$y) - 3 < k &&
+      model %in% c("tGAM", "rGAM")) {
     k <- length(datfit$y) - 3
     warning(paste0("Too many NAs, reduced basis dimension to k = ", k,
                    " (for compound ", i, ")"))
@@ -602,17 +607,28 @@ metanormWorker <- function(raw, order, keepScale, QConly, QCcheck, QCcheckp,
   # Start of normalization section, different methods:
   # rGAM, tGAM, rLOESS, QC-RLSC, QC-RSC
   ######################################################
-  if (model %in% c("rGAM", "tGAM")) {
-    modelData <- dat
-    if (length(unique(batch)) == 1L) {
+  modelData <- dat
+  if (skipFit) {
+    normVal <- raw
+    # A nonzero constant is its own fitted intensity for ratio correction.
+    if (isConstant && observed[1] != 0 && !keepScale) {
+      normVal <- raw / observed[1]
+    }
+    batchFlags <- setNames(rep(FALSE, nlevels(dat$batch)), levels(dat$batch))
+    normResult <- list(
+      normVal = normVal, predVals = rep(NA_real_, length(raw)),
+      sampleOnlyFit = batchFlags, insufficientObservations = batchFlags
+    )
+  } else if (model %in% c("rGAM", "tGAM")) {
+    if (length(unique(batch)) == 1) {
       modelData$batch <- factor(batch)
-      datfit$batch <- factor(rep(batch[1L], nrow(datfit)),
+      datfit$batch <- factor(rep(batch[1], nrow(datfit)),
                              levels = levels(modelData$batch))
     }
     normResult <- normalizeGam(
       dat = modelData,
       fitData = datfit,
-      singleFit = !batchwise || length(unique(batch)) == 1L,
+      singleFit = !batchwise || length(unique(batch)) == 1,
       qcCheck = QCcheck && !QConly,
       qcCutoff = QCcheckp,
       keepScale = keepScale,
@@ -667,7 +683,7 @@ metanormWorker <- function(raw, order, keepScale, QConly, QCcheck, QCcheckp,
         geom_line(
           data = dat,
           aes(x = .data$x, y = .data$pred),
-          col = "darkgrey"
+          col = "darkgrey", na.rm = skipFit
         )+
         theme_minimal()+
         xlab("injection order")+
@@ -707,7 +723,7 @@ metanormWorker <- function(raw, order, keepScale, QConly, QCcheck, QCcheckp,
         geom_line(
           data = dat,
           aes(x = .data$x, y = .data$pred),
-          col = "darkgrey"
+          col = "darkgrey", na.rm = skipFit
         )+
         theme_minimal()+
         xlab("injection order")+
@@ -756,25 +772,24 @@ metanormWorker <- function(raw, order, keepScale, QConly, QCcheck, QCcheckp,
 #' Main metanorm function
 #'
 #' @param mat (numeric) Numerical matrix, columns containing samples, and rows
-#'   containing compounds
-#' @param order (numeric) Injection order of the samples. May be NULL if the
+#'   containing compounds.
+#' @param order (numeric) Injection order of the samples. May be `NULL` if the
 #'   column order is chronological and no samples are omitted. If not
 #'   chronological, or if samples were omitted, the argument's length should
-#'   equal the number of samples. Default NULL.
+#'   equal the number of samples. Default `NULL`.
 #' @param keepScale (logical) Whether the original intensity scale should be
 #'   retained, or whether rescaling can be performed. In the former case, fitted
 #'   values are first subtracted from observed values, and the median observed
 #'   value is re-added. In the latter case, normalization is achieved by
 #'   dividing by the fitted value, and values are centered around one. Default
 #'   TRUE.
-#' @param QConly (logical) Whether only QC samples should be used for fitting
-#'   the normalization model (FALSE), or whether also other samples contribute
-#'   to the model fit (TRUE). Sample contributions can be modified by the
-#'   parameter 'weights'. Default FALSE.
-#' @param QCcheck (logical) Whether to check for significantly different GAM
-#'   fits between QCs and samples (TRUE) or not (FALSE). In the case of
-#'   significantly different fits, QC samples are omitted and data normalized
-#'   using the sample data only. Note: tGAM models do not allow for hypothesis
+#' @param QConly (logical) Whether to fit the model using only quality control
+#'   (QC) samples (`TRUE`) or also study samples (`FALSE`). Use `weights` to
+#'   modify the sample contributions. Default FALSE.
+#' @param QCcheck (logical) Whether to check for significantly different
+#'   generalized additive model (GAM) fits between QCs and samples (TRUE) or
+#'   not (FALSE). If the fits differ significantly, the model uses study
+#'   samples only. Note: tGAM models do not allow for hypothesis
 #'   testing with weights, therefor, with model = "tGAM", weights are ignored
 #'   when checking for differences between QCs and samples. Default FALSE.
 #' @param QCcheckp (numeric) Cutoff p-value for determining significantly
@@ -783,10 +798,10 @@ metanormWorker <- function(raw, order, keepScale, QConly, QCcheck, QCcheckp,
 #' @param changepoints (logical) Whether to check for significant changepoints
 #'   within batches (TRUE) or not (FALSE). Only for tGAM/rGAM. Default FALSE.
 #' @param type (character) Whether the sample is a QC (value 'QC') or not (any
-#'   other value). May be NULL, if 'QCOnly' is set to FALSE. Default NULL.
+#'   other value). Default `NULL`.
 #' @param batch (character) Vector of length the number of samples, indicating
-#'   for each sample to which batch it belongs. May be NULL, in which case
-#'   samples are presumed to belong to a single batch. Default NULL.
+#'   for each sample to which batch it belongs. May be `NULL`, in which case
+#'   samples are presumed to belong to a single batch. Default `NULL`.
 #' @param batchwise (logical) Whether to fit batchwise GAMs. Batchwise fitting
 #'   may result in significant speed gains for complex experiments with many
 #'   batches, especially when QCcheck is set to TRUE. Note that this changes the
@@ -794,14 +809,34 @@ metanormWorker <- function(raw, order, keepScale, QConly, QCcheck, QCcheckp,
 #'   (FALSE). Default TRUE.
 #' @param weights (numeric) Vector of length the number of samples, indicating
 #'   what weight should be attributed to each sample when fitting the
-#'   normalization model. Can be NULL, in which case all samples will be
+#'   normalization model. Can be `NULL`, in which case all samples will be
 #'   assigned equal weight. Note: when fitting only to QC samples, the 'QCOnly'
 #'   approach will be faster. Weights are only used for the rGAM and tGAM
-#'   models, and ignored otherwise. Default NULL.
+#'   models, and ignored otherwise. Default `NULL`.
 #' @param model (character) One of 'rGAM', a robustified Gaussian GAM; 'tGAM',
 #'   a scaled-t GAM; 'QC-RLSC', as in Dunn et al. (2011); 'QC-RSC', as in
 #'   Kirwan et al. (2013); or 'rLOESS', a robustified version of QC-RLSC.
-#'   Default: tGAM.
+#'   Use `NULL` to skip signal and batch effect fitting and correction and
+#'   return the scaling result with a warning. If `scale` is also `NULL`, the
+#'   input intensities are returned. Default: tGAM.
+#' @param scale (character) Optional sample-wise normalization on linear
+#'   intensities before model fitting. Choose `"tic"` for total ion current
+#'   (TIC) scaling using the sum of observed areas, `"median"` for median
+#'   intensity scaling, or `"pqn"` for probabilistic quotient normalization
+#'   (PQN) using the feature-wise median of TIC-scaled QC samples as a
+#'   reference. Values are
+#'   case-insensitive. See `inputScale` for handling transformed intensities.
+#'   The default `NULL` skips scaling.
+#' @param inputScale (character) Transformation already applied to `mat`.
+#'   Choose `"log1p"` (default), `"log"` (natural logarithm), or `"linear"`
+#'   (untransformed). When `scale` is set, Metanorm scales on the linear scale
+#'   and reapplies this transformation before moving to drift and batch effect
+#'   correction, or before returning scaled-only intensities when 
+#'   `model = NULL`.
+#' @param tic (numeric) Optional observed TIC values on the linear scale,
+#'   one per sample column in column order. Used for `scale = "tic"` or
+#'   `scale = "pqn"`. If `NULL`, estimate each sample's TIC by summing
+#'   its observed feature values.
 #' @param gam.k (numeric) The maximum basis dimension to use when fitting GAMs.
 #'   Lower values result in faster analysis time. Default 10. Note: for datasets
 #'   with small numbers of samples (per batch) or with many missing values,
@@ -820,10 +855,11 @@ metanormWorker <- function(raw, order, keepScale, QConly, QCcheck, QCcheckp,
 #' @param cv (character) Type of cross-validation to use for QC-RLSC, QC-RSC and
 #'   rLOESS approaches. Either 'GCV' (faster) or 'LOOCV' (as suggested in the
 #'   original publications, but slower). Default: GCV.
-#' @param plotdir (character) When not set to NULL, a plot of intensities before
-#'   and after normalization will be generated for each compound. Recommended
-#'   for detailed, compound-level evaluation of normalization performance. The
-#'   plots are stored in the given directory. Default: NULL.
+#' @param plotdir (character) When set, plot intensities before and after model
+#'   correction for each compound. The before panels use the scaled intensities
+#'   when `scale` is set. Recommended for detailed, compound-level evaluation
+#'   of normalization performance. The plots are stored in the given directory.
+#'   Default: `NULL`.
 #' @param plottype (character) File type for writing plots, either "pdf" or
 #'   "png", Default: pdf.
 #'
@@ -832,7 +868,8 @@ metanormWorker <- function(raw, order, keepScale, QConly, QCcheck, QCcheckp,
 #'   matrix attributes are returned: `sampleOnlyFit` is true when a fitted model
 #'   used only study samples. `insufficientObservations` is true when a fit was
 #'   skipped for insufficient observations. When a batch is split at 
-#'   changepoints, a flag is true if it applies to any segment.
+#'   changepoints, a flag is true if it applies to any segment. Both flags are
+#'   false for constant features.
 #' @export
 #'
 #' @importFrom pbapply pboptions
@@ -843,6 +880,7 @@ metanorm <- function(mat, order = NULL, keepScale = TRUE,
                      changepoints = FALSE, type = NULL, batch = NULL,
                      batchwise = TRUE, weights = NULL,
                      model = c("tGAM","rGAM", "QC-RLSC", "QC-RSC", "rLOESS"),
+                     scale = NULL, inputScale = "log1p", tic = NULL,
                      gam.k = 10, gam.frac = 0.9,
                      pb = FALSE, ncpu = "auto", cv = c("LOOCV", "GCV"),
                      plottype = "pdf", plotdir = NULL) {
@@ -864,6 +902,63 @@ metanorm <- function(mat, order = NULL, keepScale = TRUE,
   rowNamesMat <- rownames(mat)
   colNamesMat <- colnames(mat)
   mat <- as.matrix(mat)
+
+  # Apply sample-wise scaling before preparing the feature-wise models.
+  if (!is.null(scale)) {
+    if (!is.character(scale) || length(scale) != 1 ||
+        !tolower(scale) %in% c("tic", "median", "pqn")) {
+      stop("'scale' must be NULL, 'tic', 'median', or 'pqn'")
+    }
+    scale <- tolower(scale)
+  }
+
+  if (!identical(scale, "pqn") && !is.null(model) && !is.null(type) &&
+      length(type) != ncol(mat)) {
+    stop(
+      paste0(
+        "'type' should be NULL or its length should equal the number of ",
+        "samples ('mat' number of columns)"
+      )
+    )
+  }
+
+  if (!is.null(scale)) {
+    inputScale <- match.arg(inputScale, c("log1p", "log", "linear"))
+
+    # Do samplewise scaling factors and quotients on linear intensities
+    mat <- switch(inputScale,
+      log1p = expm1(mat),
+      log = exp(mat),
+      linear = mat
+    )
+    
+    mat <- switch(scale,
+      tic = scaleTic(mat, tic),
+      median = scaleMedian(mat),
+      pqn = scalePqn(mat, type, tic)
+    )
+
+    # Revert the transformation for subsequent featurewise normalization
+    mat <- switch(inputScale,
+      log1p = log1p(mat),
+      log = log(mat),
+      linear = mat
+    )
+  }
+
+  if (is.null(model)) {
+    warning(
+      if (is.null(scale)) {
+        "No normalization was performed because both 'scale' and 'model' are NULL."
+      } else {
+        paste(
+          "Only scaling normalization was performed.",
+          "Signal and batch effect fitting and correction were skipped."
+        )
+      }
+    )
+    return(mat)
+  }
 
   model <- match.arg(model)
   cv <- match.arg(cv)
@@ -915,13 +1010,6 @@ metanorm <- function(mat, order = NULL, keepScale = TRUE,
     } else {
       type <- rep("t1", ncol(mat))
     }
-  } else if(length(type) != ncol(mat)){
-    stop(
-      paste0(
-        "'type' should be NULL or its length should equal the number of ",
-        "samples ('mat' number of columns)"
-      )
-    )
   }
 
   if(QConly & (sum(type == "QC") < 4)){
@@ -1005,11 +1093,12 @@ metanorm <- function(mat, order = NULL, keepScale = TRUE,
         )
       }
     }
-    counts.per.batch <- t(
-      rowsum(t(!is.na(mat[, type == "QC"])) * 1, group = batch[type == "QC"])
+    countsPerBatch <- t(
+      rowsum(t(!is.na(mat[, type == "QC", drop = FALSE])) * 1,
+             group = batch[type == "QC"])
     )
-    min.complete.cases <- apply(counts.per.batch, 1, min) - 3
-    if(sum(k>min.complete.cases) > 0){
+    minCompleteCases <- apply(countsPerBatch, 1, min) - 3
+    if(sum(k>minCompleteCases) > 0){
       warning(
         paste0(
           "k too large for some features/batches, feature/batch-level ",
@@ -1031,11 +1120,11 @@ metanorm <- function(mat, order = NULL, keepScale = TRUE,
         )
       }
     }
-    counts.per.batch <- t(
+    countsPerBatch <- t(
       rowsum(t(!is.na(mat)) * 1, group = batch)
     )
-    min.complete.cases <- apply(counts.per.batch, 1, min) - 3
-    if(sum(k>min.complete.cases) > 0){
+    minCompleteCases <- apply(countsPerBatch, 1, min) - 3
+    if(sum(k>minCompleteCases) > 0){
       warning(
         paste0(
           "k too large for some features/batches, feature/batch-level ",

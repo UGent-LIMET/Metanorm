@@ -28,10 +28,10 @@ metanormWorker(
 \item{raw}{(numeric) Vector of length the number of samples, containing the
 compounds' intensities.}
 
-\item{order}{(numeric) Injection order of the samples. May be NULL if the
+\item{order}{(numeric) Injection order of the samples. May be \code{NULL} if the
 column order is chronological and no samples are omitted. If not
 chronological, the argument's length should equal the number of samples.
-Default NULL.}
+Default \code{NULL}.}
 
 \item{keepScale}{(logical) Whether the original intensity scale should be
 retained, or whether rescaling can be performed. In the former case, fitted
@@ -58,11 +58,11 @@ combined. Default 0.1.}
 within batches (TRUE) or not (FALSE). Only for tGAM/rGAM. Default FALSE.}
 
 \item{type}{(character) Whether the sample is a QC (value 'QC') or not (any
-other value). May be NULL, if QCOnly is set to FALSE. Default NULL.}
+other value). May be \code{NULL}, if QCOnly is set to FALSE. Default \code{NULL}.}
 
 \item{batch}{(character) Vector of length the number of samples, indicating
-for each sample to which batch it belongs. May be NULL, in which case
-samples are presumed to belong to a single batch. Default NULL.}
+for each sample to which batch it belongs. May be \code{NULL}, in which case
+samples are presumed to belong to a single batch. Default \code{NULL}.}
 
 \item{batchwise}{(logical) Whether to fit batchwise GAMs. Batchwise fitting
 may result in significant speed gains for complex experiments with many
@@ -72,10 +72,10 @@ QCcheck hypothesis test from a per-batch test (TRUE) to cross-batch tests
 
 \item{weights}{(numeric) Vector of length the number of samples, indicating
 what weight should be attributed to each sample when fitting the
-normalization model. Can be NULL, in which case all samples will be
+normalization model. Can be \code{NULL}, in which case all samples will be
 assigned equal weight. Note: when fitting only to QC samples, the QCOnly
 approach will be faster. Weights are only used for the rGAM and tGAM
-models, and ignored otherwise. Default NULL.}
+models, and ignored otherwise. Default \code{NULL}.}
 
 \item{model}{(character) One of 'rGAM', a robustified Gaussian GAM; 'tGAM',
 a scaled-t GAM; 'QC-RLSC', as in Dunn et al. (2011); 'QC-RSC', as in
@@ -91,7 +91,7 @@ stages to account for missing values, and to reduce chances of overfitting.}
 rLOESS approaches. Either 'GCV' (faster) or 'LOOCV' (as suggested in the
 original publications, but slower). Default: GCV.}
 
-\item{plotdir}{(character) File location of plots (or NULL for no plots).}
+\item{plotdir}{(character) File location of plots (or \code{NULL} for no plots).}
 
 \item{plottype}{(character) File type for writing plots, either "pdf" or
 "png", Default: pdf.}
@@ -100,8 +100,8 @@ original publications, but slower). Default: GCV.}
 }
 \value{
 Normalized intensities for the compound. The robust Gaussian and
-scaled-t models attach named logical vectors \code{sampleOnlyFit} and
-\code{insufficientObservations} for the original batches.
+scaled-t generalized additive models attach named logicals \code{sampleOnlyFit}
+and \code{insufficientObservations}, both \code{FALSE} for a constant feature.
 }
 \description{
 Perform normalization using a given compound's intensities.

@@ -17,6 +17,9 @@ metanorm(
   batchwise = TRUE,
   weights = NULL,
   model = c("tGAM", "rGAM", "QC-RLSC", "QC-RSC", "rLOESS"),
+  scale = NULL,
+  inputScale = "log1p",
+  tic = NULL,
   gam.k = 10,
   gam.frac = 0.9,
   pb = FALSE,
@@ -28,12 +31,12 @@ metanorm(
 }
 \arguments{
 \item{mat}{(numeric) Numerical matrix, columns containing samples, and rows
-containing compounds}
+containing compounds.}
 
-\item{order}{(numeric) Injection order of the samples. May be NULL if the
+\item{order}{(numeric) Injection order of the samples. May be \code{NULL} if the
 column order is chronological and no samples are omitted. If not
 chronological, or if samples were omitted, the argument's length should
-equal the number of samples. Default NULL.}
+equal the number of samples. Default \code{NULL}.}
 
 \item{keepScale}{(logical) Whether the original intensity scale should be
 retained, or whether rescaling can be performed. In the former case, fitted
@@ -42,15 +45,14 @@ value is re-added. In the latter case, normalization is achieved by
 dividing by the fitted value, and values are centered around one. Default
 TRUE.}
 
-\item{QConly}{(logical) Whether only QC samples should be used for fitting
-the normalization model (FALSE), or whether also other samples contribute
-to the model fit (TRUE). Sample contributions can be modified by the
-parameter 'weights'. Default FALSE.}
+\item{QConly}{(logical) Whether to fit the model using only quality control
+(QC) samples (\code{TRUE}) or also study samples (\code{FALSE}). Use \code{weights} to
+modify the sample contributions. Default FALSE.}
 
-\item{QCcheck}{(logical) Whether to check for significantly different GAM
-fits between QCs and samples (TRUE) or not (FALSE). In the case of
-significantly different fits, QC samples are omitted and data normalized
-using the sample data only. Note: tGAM models do not allow for hypothesis
+\item{QCcheck}{(logical) Whether to check for significantly different
+generalized additive model (GAM) fits between QCs and samples (TRUE) or
+not (FALSE). If the fits differ significantly, the model uses study
+samples only. Note: tGAM models do not allow for hypothesis
 testing with weights, therefor, with model = "tGAM", weights are ignored
 when checking for differences between QCs and samples. Default FALSE.}
 
@@ -62,11 +64,12 @@ combined. Default 0.1.}
 within batches (TRUE) or not (FALSE). Only for tGAM/rGAM. Default FALSE.}
 
 \item{type}{(character) Whether the sample is a QC (value 'QC') or not (any
-other value). May be NULL, if 'QCOnly' is set to FALSE. Default NULL.}
+other value). Supply \code{type} for \code{scale = "pqn"} or \code{QConly = TRUE}.
+Default \code{NULL}.}
 
 \item{batch}{(character) Vector of length the number of samples, indicating
-for each sample to which batch it belongs. May be NULL, in which case
-samples are presumed to belong to a single batch. Default NULL.}
+for each sample to which batch it belongs. May be \code{NULL}, in which case
+samples are presumed to belong to a single batch. Default \code{NULL}.}
 
 \item{batchwise}{(logical) Whether to fit batchwise GAMs. Batchwise fitting
 may result in significant speed gains for complex experiments with many
@@ -76,15 +79,37 @@ QCcheck hypothesis test from a per-batch test (TRUE) to cross-batch tests
 
 \item{weights}{(numeric) Vector of length the number of samples, indicating
 what weight should be attributed to each sample when fitting the
-normalization model. Can be NULL, in which case all samples will be
+normalization model. Can be \code{NULL}, in which case all samples will be
 assigned equal weight. Note: when fitting only to QC samples, the 'QCOnly'
 approach will be faster. Weights are only used for the rGAM and tGAM
-models, and ignored otherwise. Default NULL.}
+models, and ignored otherwise. Default \code{NULL}.}
 
 \item{model}{(character) One of 'rGAM', a robustified Gaussian GAM; 'tGAM',
 a scaled-t GAM; 'QC-RLSC', as in Dunn et al. (2011); 'QC-RSC', as in
 Kirwan et al. (2013); or 'rLOESS', a robustified version of QC-RLSC.
-Default: tGAM.}
+Use \code{NULL} to skip signal and batch effect fitting and correction and
+return the scaling result with a warning. If \code{scale} is also \code{NULL}, the
+input intensities are returned. Default: tGAM.}
+
+\item{scale}{(character) Optional sample-wise normalization on linear
+intensities before model fitting. Choose \code{"tic"} for total ion current
+(TIC) scaling using the sum of observed areas, \code{"median"} for median
+intensity scaling, or \code{"pqn"} for probabilistic quotient normalization
+(PQN) using the feature-wise median of TIC-scaled QC samples as a
+reference. Values are
+case-insensitive. See \code{inputScale} for handling transformed intensities.
+The default \code{NULL} skips scaling.}
+
+\item{inputScale}{(character) Transformation already applied to \code{mat}.
+Choose \code{"log1p"} (default), \code{"log"} (natural logarithm), or \code{"linear"}
+(untransformed). When \code{scale} is set, Metanorm scales on the linear scale
+and reapplies this transformation before fitting or returning scaled
+intensities with \code{model = NULL}.}
+
+\item{tic}{(numeric) Optional observed TIC values on the linear scale,
+one per sample column in column order. Used for \code{scale = "tic"} or
+\code{scale = "pqn"}. If \code{NULL}, estimate each sample's TIC by summing
+its observed feature values.}
 
 \item{gam.k}{(numeric) The maximum basis dimension to use when fitting GAMs.
 Lower values result in faster analysis time. Default 10. Note: for datasets
@@ -112,10 +137,11 @@ original publications, but slower). Default: GCV.}
 \item{plottype}{(character) File type for writing plots, either "pdf" or
 "png", Default: pdf.}
 
-\item{plotdir}{(character) When not set to NULL, a plot of intensities before
-and after normalization will be generated for each compound. Recommended
-for detailed, compound-level evaluation of normalization performance. The
-plots are stored in the given directory. Default: NULL.}
+\item{plotdir}{(character) When set, plot intensities before and after model
+correction for each compound. The before panels use the scaled intensities
+when \code{scale} is set. Recommended for detailed, compound-level evaluation
+of normalization performance. The plots are stored in the given directory.
+Default: \code{NULL}.}
 }
 \value{
 A numeric matrix of normalized intensities. For the robust Gaussian
@@ -124,7 +150,8 @@ matrix attributes have features in rows and original batches in columns.
 \code{sampleOnlyFit} is true when a fitted model used only study samples.
 \code{insufficientObservations} is true when a fit was skipped for insufficient
 observations. When a batch is split at changepoints, a flag is true if
-it applies to any segment. Read the flags with \code{attr()}.
+it applies to any segment. Both flags are false for constant features.
+Read the flags with \code{attr()}.
 }
 \description{
 Main metanorm function
