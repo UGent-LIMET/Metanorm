@@ -134,9 +134,9 @@ constructed as the featurewise median across QC samples.
 
 When scaling is requested, Metanorm assumes the input was transformed with 
 `log1p()`. Set `inputScale = "log"` if an ln transform was done, or 
-`inputScale = "linear"` for untransformed intensities. Metanorm performs 
-samplewise scaling on the linear scale and restores the input transformation 
-before fitting for drift and batch effect correction.
+`inputScale = "linear"` for untransformed intensities (not recommended).
+Metanorm performs samplewise scaling on the linear scale and restores the input 
+transformation before fitting for drift and batch effect correction.
 
 
 ```r
